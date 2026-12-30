@@ -1,0 +1,12 @@
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "24"
+
+# Vue Router handles direct visits and refreshes on client-side routes.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
