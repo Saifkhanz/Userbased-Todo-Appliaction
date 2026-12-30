@@ -1,0 +1,26 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "user": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid",
+        ".validate": "newData.hasChildren(['firstName', 'lastName', 'phoneNumber']) && newData.getPriority() === null",
+        "firstName": {
+          ".validate": "newData.isString() && newData.val().length <= 128 && newData.getPriority() === null"
+        },
+        "lastName": {
+          ".validate": "newData.isString() && newData.val().length <= 128 && newData.getPriority() === null"
+        },
+        "phoneNumber": {
+          ".validate": "newData.isString() && newData.val().length <= 64 && newData.getPriority() === null"
+        },
+        "image": {
+          ".validate": "newData.isString() && newData.getPriority() === null && (newData.val() === '' || (newData.val().length <= 1398127 && (newData.val().beginsWith('data:image/jpeg;base64,') || newData.val().beginsWith('data:image/png;base64,') || newData.val().beginsWith('data:image/webp;base64,'))))"
+        },
+        "$other": { ".validate": false }
+      }
+    }
+  }
+}

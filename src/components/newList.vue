@@ -1,191 +1,110 @@
-<template>
-        <div>
-        <!--  Display Task -->
-        <!-- <v-list lines="one" select-strategy="multiple"> -->
-            <!-- <div v-for="task in tasks" :key="task.id"> -->
-
-                
-            <!-- <v-list-item value="notifications" @click="doneTask(task.id)" :class="{ 'blue': task.done }"> -->
-                
-            <v-list-item value="notifications">
-                <template v-slot:prepend>
-                    <v-list-item-action start>
-                        <v-checkbox-btn @click.stop="markDone(task.id)" :model-value="task.done"
-                            v-model="task.done"></v-checkbox-btn>
-                    </v-list-item-action>
-                     <v-list-item-content @click.stop="" >
-                    <v-list-item-title  :class="{ 'text-decoration-line-through': task.done }"
-                        class="text-wrap ml-3">{{
-                            task.content
-                        }}</v-list-item-title>
-                     </v-list-item-content>
-                    <v-list-item-action end>
-                        <!-- <menu-data/> -->
-                        <task-menu :task="task" />
-                        <!-- <v-btn end icon="mdi-heart" color="primary"></v-btn> -->
-                        <!-- <v-menu end>
-                                <template v-slot:activator="{ props }">
-                                    <v-btn color="Blue Gray 50" v-bind="props">
-                                        <v-icon>mdi-dots-vertical</v-icon>
-                                    </v-btn>
-                                </template>
-                                <v-list>
-                                    ssss@click="item.clickHandler(item.text)" :value="item"ssss
-                                    <v-list-item v-for="(item, index) in items" :key="index" :value="index"
-                                        @click="item.clickHandler(task.id)">
-                                        <v-list-item-icon>
-                                            <v-icon>{{ item.icon }}</v-icon>
-                                        </v-list-item-icon>
-                                        <v-list-item-title>{{ item.title }}</v-list-item-title>
-                                    </v-list-item>
-                                </v-list>
-                            </v-menu> -->
-                    </v-list-item-action>
-                </template>
-                <!-- <v-dialog v-model="dialogs.delete" width="500">
-                        <template v-slot:activator="{}">
-                            nahi<v-btn color="primary" v-on="on"></v-btn>nahi
-                        </template>
-                        <v-card>
-                            <v-card-title>
-                                Delete task
-                            </v-card-title>
-                            <v-card-text>
-                                Which Task you want to delete?
-                            </v-card-text>
-                            <v-card-actions v-for="i in store.saveTodo" :key="i.id">
-                                {{ i.content }}
-                                <v-btn color="green darken-1" text @click="dialogs.delete = false">Cancel</v-btn>
-                                <v-btn color="red darken-1" text @click="DeleteTask(i)">Delete</v-btn>
-                            </v-card-actions>
-                        </v-card>
-                    </v-dialog> -->
-
-                </v-list-item>
-                <v-divider></v-divider>
-
-            </div>
-        <!-- </v-list> -->
-
-</template>
 <script setup>
-import TaskMenu from './TaskMenu.vue'
-// import searchBar from "./Tools/searchBar.vue";
-// import navigation from "./navigation.vue";
-import { useTodoStore } from "@/store/todoStore";
-import { reactive, ref, onMounted, computed } from "vue";
-// import menuData from '../compo/menuData.vue'
-// import { useRoute, useRouter } from 'vue-router';
-import { db } from '../firebase.js';
-import {
-    collection, onSnapshot, addDoc, doc, deleteDoc, updateDoc
-    , query, orderBy
-} from 'firebase/firestore'
-import { get, set } from "@firebase/database";
-import { useUserStore } from '@/store/userStore';
-// const route = useRoute()
-// const router = useRouter()
-// const userUID = route.params.id
-// const userR = collection(db, 'USER')
-const Store = useUserStore();
-const r = collection(db, "USER", Store.userUID, "TODOS")
-// console.log("UID", userUID, r)
-// const queryRefernce = query(r, orderBy('date', 'desc'))
-// const newTaskTitle = ref('')
-const store = useTodoStore();
+import { validDay, taskFields } from '../domain.mjs'
+import { locale, t } from '../i18n'
+import { ref, nextTick } from 'vue'
+const props = defineProps({ today: String, task: { type: Object, required: true }, busy: Boolean, updateTask: { type: Function, required: true } })
+const emit = defineEmits(['update', 'remove'])
+const editing = ref(false)
+const text = ref('')
 
-const Props = defineProps({
-    task: Array,
-    // r:Array
-})
-console.log(Props, "RIP")
-// function addTodoTask() {
-//     store.addTask(r, newTaskTitle.value)
-//     newTaskTitle.value = '';
-// }
-onMounted(() => {
-    store.getTodos()
-    // console.log("store se new list", store.newTodo.content)
-})
-// const dialogs = reactive({ delete: false })
-// const items = reactive([
-//     {
-//         icon: 'mdi-pencil',
-//         title: 'Edit Task',
-//         clickHandler: function (taskId) {
-//            
-//             
-//             let output = prompt("New Value", store.newTodo[index].content)
-//             if (output) {
-//                 store.newTodo[index].content = output
-//                 const data = {
-//                     content: store.newTodo[index].content
-//                 }
-//                 updateDoc(doc(r, taskId), data).then(docRef => {
-//                     console.log("A New Document Field has been added to an existing document");
-//                 }).catch((error) => {
-//                     console.log(error)
-//                 })
-//             }
-//             else {
-//                 alert("Data is not update")
-//             }
-//         }
+const dueDate = ref('')
+const priority = ref('normal')
+const editor = ref(null)
+const editButton = ref(null)
 
-//     },
-//     {
-//         icon: 'mdi-delete',
-//         title: 'Delete Task',
-//         clickHandler: function (taskId) {
-//             // if (confirm("Are you Sure"))
-//             //     deleteDoc(doc(r, taskId))
-//             dialogs.delete = true;
-//             // DeleteTask(taskId);
-//         }
-//     },
-//     {
-//         icon: 'mdi-heart',
-//         title: 'Add to favorite',
-//         clickHandler: function (taskId) {
-//             const index = store.newTodo.findIndex(todo => todo.id === taskId)
-//             updateDoc(doc(r, taskId), {
-//                 favorite: !store.newTodo[index].favorite
-//             })
-//             alert("Added to favorite")
-//         }
-//     },
-
-// ])
-const markDone = (taskId) => {
-    const index = store.newTodo.findIndex(todo =>
-        todo.id === taskId
-        //    console.log(todo,taskId)
-    )
-    console.log(index)
-    updateDoc(doc(r, taskId), {
-        done: !store.newTodo[index].done
-    })
+async function edit() {
+  text.value = props.task.content
+  dueDate.value = validDay(props.task.dueDate) ? props.task.dueDate : ''
+  priority.value = props.task.priority === 'high' ? 'high' : 'normal'
+  editing.value = true
+  await nextTick()
+  editor.value?.focus()
 }
-// async function DeleteTask(taskId) {
-//     console.log(taskId)
-//     try {
-//         deleteDoc(doc(r, taskId.id))
-//         dialogs.delete = false
 
-//     } catch (error) {
-//         console.log(error)
-//     }
-// }
-// const tasks = computed({
-//     get() {
-//         return store.tasksFiltered()
-//     },
-//     // set(value)
-//     // {
-//     // store.setTasks(value)
-//     // }
-// })
+async function close() {
+  editing.value = false
+  await nextTick()
+  editButton.value?.focus()
+}
+
+async function save() {
+  const fields = taskFields(text.value, dueDate.value, priority.value)
+  if (!fields || props.busy) return
+  if (await props.updateTask(props.task.id, fields)) close()
+  else editor.value?.focus()
+}
+
+function confirmDelete() {
+  if (window.confirm(t('confirm', { task: props.task.content }))) emit('remove')
+}
 </script>
-<style scoped>
 
+<template>
+  <li>
+    <form v-if="editing" @submit.prevent="save" @keydown.esc="!busy && close()">
+      <input ref="editor" :readonly="busy" v-model="text" maxlength="4096" :aria-label="t('edit')" required>
+      <div class="options">
+        <label>{{ t('due') }}<input v-model="dueDate" type="date" min="1000-01-01" max="9999-12-31" :disabled="busy"></label>
+        <label>{{ t('priority') }}
+          <select v-model="priority" :disabled="busy">
+            <option value="normal">{{ t('normal') }}</option>
+            <option value="high">{{ t('high') }}</option>
+          </select>
+        </label>
+      </div>
+      <v-btn type="submit" variant="text" :disabled="busy || !text.trim()">{{ t('save') }}</v-btn>
+      <v-btn type="button" :disabled="busy" variant="text" @click="close">{{ t('cancel') }}</v-btn>
+    </form>
+    <template v-else>
+      <button type="button" :aria-label="t('done') + ' ' + task.content"
+        :aria-pressed="task.done" :disabled="busy" @click="emit('update', { done: !task.done })">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path v-if="task.done" d="m8 12 3 3 5-6"/></svg>
+      </button>
+      <div class="details">
+        <span :class="{ done: task.done }">{{ task.content }}</span>
+        <div v-if="task.priority === 'high' || validDay(task.dueDate)" class="badges">
+          <strong v-if="task.priority === 'high'">{{ t('high') }}</strong>
+          <time v-if="validDay(task.dueDate)" :datetime="task.dueDate" :class="{ late: !task.done && task.dueDate < today }">
+            {{ !task.done && task.dueDate < today ? t('overdue') : t('due') }}
+            {{ new Date(task.dueDate + 'T12:00:00').toLocaleDateString(locale) }}
+          </time>
+        </div>
+      </div>
+      <button type="button" :aria-label="t('star') + ' ' + task.content"
+        :aria-pressed="task.favorite" :disabled="busy" @click="emit('update', { favorite: !task.favorite })">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path :fill="task.favorite ? 'currentColor' : 'none'" d="m12 2 3 6.5 7 1-5 5 1 7-6-3.5-6 3.5 1-7-5-5 7-1Z"/></svg>
+      </button>
+      <button ref="editButton" type="button" :aria-label="t('edit') + ' ' + task.content" :disabled="busy" @click="edit">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 13-13 4 4-13 13-5 1zM14 6l4 4"/></svg>
+      </button>
+      <button type="button" :aria-label="t('remove') + ' ' + task.content" :disabled="busy" @click="confirmDelete">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg>
+      </button>
+    </template>
+  </li>
+</template>
+
+<style scoped>
+li, form { display: flex; align-items: center; width: 100%; }
+li { padding: 12px 6px; }
+li + li { border-top: 1px solid #e3ebea; }
+form { gap: 10px; flex-wrap: wrap; padding: 10px; }
+form > input, .options { flex-basis: 100%; }
+.details { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.badges { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; font-size: 13px; }
+strong, time { padding: 3px 8px; border-radius: 6px; background: #e4f3ee; color: #19584e; }
+strong { background: #fff1cc; color: #784208; }
+.late { color: #972b31; background: #ffeded; }
+.done { text-decoration: line-through; color: #586973; }
+button:not(.v-btn) { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 10px; }
+button:not(.v-btn):hover { background: #e6f2ef; }
+button:disabled { opacity: .6; }
+svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+@media (max-width: 460px) {
+  li, form { flex-wrap: wrap; }
+  .details { flex-basis: 100%; margin-bottom: 6px; }
+  .details { order: -1; padding: 0 10px; }
+}
+.v-btn, button { box-shadow: none; color: #42615f; }
+[aria-pressed=true] { color: #007568; }
 </style>

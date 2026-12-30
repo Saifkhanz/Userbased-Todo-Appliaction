@@ -1,153 +1,55 @@
-import { defineStore } from 'pinia';
-import { ref as vueRef, computed, watch, reactive } from 'vue';
-import { db, database } from '../firebase.js';
-import {
-    collection, onSnapshot, addDoc, doc, deleteDoc, updateDoc
-    , query, orderBy
-} from 'firebase/firestore'
-import { ref, onValue } from "firebase/database";
-import { onAuthStateChanged } from "firebase/auth";
-import { useUserStore } from './userStore.js';
+import { computed, onScopeDispose, ref } from 'vue'
+import { getFirestore, collection, query, orderBy, onSnapshot, addDoc, doc, updateDoc, deleteDoc } from 'firebase/firestore'
+import { auth, app } from '../firebase'
+import { visibleTasks, subscribeTasks, localDay } from '../domain.mjs'
 
-export const useTodoStore = defineStore('todo_store', () => {
-    //  state
+// Each mounted workspace owns exactly one subscription.
+export function useTasks(uid) {
+  const tasks = ref([])
+  const search = ref('')
+  const filter = ref('all')
+  const loading = ref(true)
+  const error = ref('')
+  const busy = ref(false)
+  const today = ref(localDay())
+  const timer = setInterval(() => { today.value = localDay() }, 60000)
+  onScopeDispose(() => clearInterval(timer))
+  const visible = computed(() => visibleTasks(tasks.value, filter.value, search.value, today.value))
+  const list = collection(getFirestore(app), 'USER', uid, 'TODOS')
+  const failed = ref(false)
+  const source = query(list, orderBy('date', 'desc'))
+  const stop = subscribeTasks((next, fail) => onSnapshot(source, next, fail), rows => {
+    tasks.value = rows
+    loading.value = false
+  }, () => {
+    loading.value = false
+    failed.value = true
+    tasks.value = []
+  })
+  onScopeDispose(stop)
 
-    const search = vueRef();
-    const refernce = vueRef();
-    let newTodo = vueRef([]);
-    let saveTodo = vueRef([])
-    const userStore = useUserStore()
-    // userStore.userUID
-    const r = collection(db, "USER", userStore.userUID, "TODOS")
-    console.log("r from todo Store",r)
-    // let snackbar = reactive({
-    //     show: false,
-    //     text: 'There is no message for you'
-    // });
-    const queryRefernce = query(r, orderBy('date', 'desc'))
-    // Actions
-    // getting data from firebase and store in pinia memory
+  async function write(operation) {
+    if (failed.value || busy.value || auth.currentUser?.uid !== uid) return false
+    busy.value = true
+    error.value = ''
+    try {
+      await operation()
+      return true
+    } catch {
+      error.value = 'saveError'
+      return false
+    } finally {
+      busy.value = false
+    }
+  }
 
-    // async function getTodos(queryRefernce) {
-    //     try {
-    //         onSnapshot(queryRefernce, (docsSnap) => {
-    //             const fbTodos = []
-    //             docsSnap.forEach(doc => {
-    //                 const t = {
-    //                     id: doc.id,
-    //                     content: doc.data().content,
-    //                     done: doc.data().done,
-    //                     favorite: doc.data().favorite
-    //                 }
-    //                 fbTodos.push(t)
-    //             })
-    //             newTodo.value = fbTodos
-    //             saveTodo.value = newTodo.value
-    //             console.log(newTodo.value, "SAVE TODO")
-    //         })
-    //     }
-    //     catch (error) {
-    //         console.log(error)
-    //     }
-    // }
-    async function getTodos() {
-        try {
-            onSnapshot(queryRefernce, (docsSnap) => {
-                const fbTodos = []
-                docsSnap.forEach(doc => {
-                    const t = {
-                        id: doc.id,
-                        content: doc.data().content,
-                        done: doc.data().done,
-                        favorite: doc.data().favorite
-                    }
-                    fbTodos.push(t)
-                })
-                newTodo.value = fbTodos
-                saveTodo.value = newTodo.value
-                console.log(newTodo.value, "SAVE TODO")
-            })
-        }
-        catch (error) {
-            console.log(error)
-        }
-    }
-    // actions
-    // add Task data in firebase  
-    async function addTask(taskRef, textValue) {
-        try {
-            console.log("Debugging reference in add Task", taskRef, "TextVALUE",textValue)
-            const newTask = await addDoc(taskRef, {
-                content: textValue,
-                done: false,
-                date: Date.now(),
-                favorite: false
-            })
-            refernce.value = taskRef;
-            console.log("Your task is added", newTask,"Refernce in Todo Store",refernce.value)
-            //  showSnackbar("Your task is added");
-        } catch (error) {
-            console.log(error)
-        }
-    }
-    // Delete Task
-    async function deleteTask(taskId) {
-        console.log(taskId)
-        console.log("refernce", r)
-        try {
-            deleteDoc(doc(r, taskId))
-            dialogs.delete = false
-            // showSnackbar("Your task is deleted");
-        } catch (error) {
-            console.log(error)
-        }
-    }
+  function add(fields) {
+    return write(() => addDoc(list, {
+      ...fields, date: Date.now(), done: false, favorite: false
+    }))
+  }
 
-    // Filter Task
-    function tasksFiltered() {
-        if (!search.value) {
-            return saveTodo.value
-        }
-        return saveTodo.value.filter(todo => todo.content.toLowerCase().includes(search.value.toLowerCase()))
-
-    }
-    //     watch(search, () => {
-    //         saveTodo.value = newTodo.filter(todo => todo.content.toLowerCase().includes(search.value.toLowerCase()))
-    //         console.log(search.value,"OO meri ",saveTodo.value)
-    //   })
-    // function setTasks(value) {
-    //     saveTodo.value=value
-    // }
-    // get Data from firebase 
-    function updateTask(payload) {
-        const data = {
-            content: payload.content
-        }
-        updateDoc(doc(r, payload.id), data).then(docRef => {
-            console.log("A New Document Field has been added to an existing document");
-            // showSnackbar("Your task is updated");
-        }).catch((error) => {
-            console.log(error)
-        })
-    }
-    // add to favorite
-    function addFavorite(taskIndex, taskId) {
-        console.log("TASKID", taskIndex, "taskID", taskId);
-        const index = newTodo.value.findIndex(todo => todo.id === taskId)
-        console.log(index, "index");
-        updateDoc(doc(r, taskId), {
-            favorite: !newTodo.value[index].favorite
-        })
-        showSnackbar("Your task is added as Favorite");
-    }
-    // function showSnackbar(text) {
-    //     if (snackbar.show) {
-    //         snackbar.show = false
-    //     }
-    //     setTimeout(() => {
-    //         snackbar.show = true
-    //         snackbar.text = text
-    //     }, 100)
-    // }   
-    return { addTask, getTodos, newTodo, saveTodo, search, tasksFiltered, deleteTask, updateTask, addFavorite }
-})
+  const update = (id, fields) => write(() => updateDoc(doc(list, id), fields))
+  const remove = id => write(() => deleteDoc(doc(list, id)))
+  return { today, tasks, visible, search, filter, loading, busy, failed, error, add, update, remove }
+}

@@ -1,20 +1,29 @@
-import { createI18n } from 'vue-i18n'
+import { ref } from 'vue'
+import { translate } from './messages.mjs'
 import en from './locales/en.json'
 import hi from './locales/hi.json'
 
-const i18n = createI18n({
-  legacy: false,
-  locale: localStorage.getItem('language') || 'en',
-  globalInjection: true,
-  messages: {
-    en,
-    hi
+function savedLanguage() {
+  try {
+    return localStorage.getItem('language') === 'hi' ? 'hi' : 'en'
+  } catch {
+    return 'en'
   }
-})
-
-export const setLanguage = (locale) => {
-  i18n.global.locale.value = locale
-  localStorage.setItem('language', locale)
 }
 
-export default i18n
+const catalogs = { en, hi }
+export const locale = ref(savedLanguage())
+export const t = (key, values) => translate(catalogs, locale.value, key, values)
+
+document.documentElement.lang = locale.value
+
+export function setLanguage(language) {
+  if (!Object.hasOwn(catalogs, language)) return
+  locale.value = language
+  document.documentElement.lang = language
+  try {
+    localStorage.setItem('language', language)
+  } catch {
+    // Keep the current language even when browser storage is unavailable.
+  }
+}

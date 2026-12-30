@@ -1,0 +1,35 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /USER/{uid}/TODOS/{taskId} {
+      function isOwner() {
+        return request.auth != null && request.auth.uid == uid;
+      }
+
+      function validDueDate(day) {
+        // Calendar validity is also checked by the client.
+        return day == null || (day is string
+          && day.matches('^[1-9][0-9]{3}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'));
+      }
+
+      function validTask(task) {
+        let required = ['content', 'date', 'done', 'favorite'];
+        return task.keys().hasAll(required)
+          && task.keys().hasOnly(required.concat(['dueDate', 'priority']))
+          && task.content is string
+          && task.content.size() <= 4096
+          && task.content.matches('(?s).*\\S.*')
+          && task.date is int && task.date >= 0
+          && task.done is bool && task.favorite is bool
+          && validDueDate(task.get('dueDate', null))
+          && task.get('priority', 'normal') in ['normal', 'high'];
+      }
+
+      allow get, list, delete: if isOwner();
+      allow create: if isOwner() && validTask(request.resource.data);
+      allow update: if isOwner() && validTask(request.resource.data)
+        && request.resource.data.date == resource.data.date;
+    }
+    // No grants for parent documents, nested collections or unrelated paths.
+  }
+}
